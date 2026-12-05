@@ -1,33 +1,49 @@
+
 name: Render MOV
 
-# Dijalankan manual lewat tombol "Run workflow" di tab Actions
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   render:
     runs-on: macos-latest
+
     strategy:
       fail-fast: false
       matrix:
-        # Satu job per efek, semuanya jalan otomatis sekaligus
-        effect: [confetti, balloons, fireworks, rain, lasers, hearts, thumbsUp, thumbsDown]
-    steps:
-      - uses: actions/checkout@v4
+        effect:
+          - confetti
+          - balloons
+          - fireworks
+          - rain
+          - lasers
+          - hearts
+          - thumbsUp
+          - thumbsDown
 
-      - name: Pasang ffmpeg
+    steps:
+      - name: Ambil project FaceTime Reactions
+        uses: actions/checkout@v4
+        with:
+          repository: gordonbeeming/mac-reactions
+
+      - name: Install FFmpeg
         run: brew install ffmpeg
 
-      - name: Ubah ukuran jadi 1920x1080
-        run: sed -i '' 's/1280/1920/g; s/720/1080/g' Sources/ReactionsDemo/QAHarness.swift
+      - name: Ubah resolusi
+        run: |
+          sed -i '' 's/1280/1920/g; s/720/1080/g' Sources/ReactionsDemo/QAHarness.swift
 
-      - name: Render frame PNG (30 fps, maksimal 8 detik)
+      - name: Render frame PNG
         run: |
           TIMES=$(python3 -c "print(','.join(f'{i/30:.4f}' for i in range(0,241)))")
           swift run ReactionsDemo --effect ${{ matrix.effect }} --seed 42 \
             --pause-at "$TIMES" --auto-advance 0.01 --capture frames
 
-      - name: Urutkan nama file
+      - name: Urutkan frame
         run: |
           python3 - <<'EOF'
           import os, re
@@ -39,14 +55,14 @@ jobs:
           print(len(files), "frame")
           EOF
 
-      - name: Jadikan MOV transparan (ProRes 4444)
+      - name: Render MOV transparan
         run: |
           mkdir -p out
           ffmpeg -framerate 30 -i frames/f%05d.png \
             -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le \
             out/${{ matrix.effect }}.mov
 
-      - name: Simpan hasil
+      - name: Upload MOV
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.effect }}
